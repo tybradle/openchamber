@@ -36,6 +36,8 @@ interface UIStore {
   sidebarSection: SidebarSection;
   eventStreamStatus: EventStreamStatus;
   eventStreamHint: string | null;
+  lastEventTimestamp: number;
+  sessionLastEventTimestamps: Map<string, number>;
   showReasoningTraces: boolean;
   autoDeleteEnabled: boolean;
   autoDeleteAfterDays: number;
@@ -78,6 +80,7 @@ interface UIStore {
   applyTheme: () => void;
   setSidebarSection: (section: SidebarSection) => void;
   setEventStreamStatus: (status: EventStreamStatus, hint?: string | null) => void;
+  setLastEventTimestamp: (timestamp: number, sessionId?: string | null) => void;
   setShowReasoningTraces: (value: boolean) => void;
   setAutoDeleteEnabled: (value: boolean) => void;
   setAutoDeleteAfterDays: (days: number) => void;
@@ -130,6 +133,8 @@ export const useUIStore = create<UIStore>()(
         sidebarSection: 'sessions',
         eventStreamStatus: 'idle',
         eventStreamHint: null,
+        lastEventTimestamp: Date.now(),
+        sessionLastEventTimestamps: new Map(),
         showReasoningTraces: false,
         autoDeleteEnabled: false,
         autoDeleteAfterDays: 30,
@@ -256,6 +261,18 @@ export const useUIStore = create<UIStore>()(
           set({
             eventStreamStatus: status,
             eventStreamHint: hint ?? null,
+          });
+        },
+
+        setLastEventTimestamp: (timestamp, sessionId) => {
+          set((state) => {
+            const updates: Partial<UIStore> = { lastEventTimestamp: timestamp };
+            if (sessionId) {
+              const next = new Map(state.sessionLastEventTimestamps);
+              next.set(sessionId, timestamp);
+              updates.sessionLastEventTimestamps = next;
+            }
+            return updates;
           });
         },
 

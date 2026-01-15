@@ -99,6 +99,7 @@ export const useSessionStore = create<SessionStore>()(
             abortPromptSessionId: null,
             abortPromptExpiresAt: null,
             sessionActivityPhase: new Map(),
+            activeToolParts: new Map(),
             userSummaryTitles: new Map(),
             pendingInputText: null,
             newSessionDraft: { open: true, directoryOverride: null, parentID: null },
@@ -275,6 +276,10 @@ export const useSessionStore = create<SessionStore>()(
 
                             get().trimToViewportWindow(previousSessionId, MEMORY_LIMITS.VIEWPORT_MESSAGES);
                         }
+                        // Clean up active tools for previous session
+                        const next = new Map(get().activeToolParts);
+                        next.delete(previousSessionId);
+                        set({ activeToolParts: next });
                     }
 
                     useSessionManagementStore.getState().setCurrentSession(id);
@@ -472,6 +477,30 @@ export const useSessionStore = create<SessionStore>()(
                 completeStreamingMessage: (sessionId: string, messageId: string) => useMessageStore.getState().completeStreamingMessage(sessionId, messageId),
                 markMessageStreamSettled: (messageId: string) => useMessageStore.getState().markMessageStreamSettled(messageId),
                 updateMessageInfo: (sessionId: string, messageId: string, messageInfo: Record<string, unknown>) => useMessageStore.getState().updateMessageInfo(sessionId, messageId, messageInfo),
+                addActiveToolPart: (sessionId: string, partId: string, toolName: string) => {
+                    set((state) => {
+                        const next = new Map(state.activeToolParts);
+                        const sessionTools = new Map(next.get(sessionId) ?? new Map());
+                        if (!sessionTools.has(partId)) {
+                            sessionTools.set(partId, { tool: toolName, startedAt: Date.now() });
+                            next.set(sessionId, sessionTools);
+                            return { activeToolParts: next };
+                        }
+                        return state;
+                    });
+                },
+                completeToolPart: (sessionId: string, partId: string) => {
+                    set((state) => {
+                        const next = new Map(state.activeToolParts);
+                        const sessionTools = new Map(next.get(sessionId) ?? new Map());
+                        if (sessionTools.has(partId)) {
+                            sessionTools.delete(partId);
+                            next.set(sessionId, sessionTools);
+                            return { activeToolParts: next };
+                        }
+                        return state;
+                    });
+                },
                 updateSessionCompaction: (sessionId: string, compactingTimestamp?: number | null) => useMessageStore.getState().updateSessionCompaction(sessionId, compactingTimestamp ?? null),
                 addPermission: (permission: PermissionRequest) => {
                     const contextData = {

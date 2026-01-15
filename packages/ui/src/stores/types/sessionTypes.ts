@@ -108,6 +108,7 @@ export interface SessionStore {
     sessionAgentEditModes: Map<string, Map<string, EditPermissionMode>>;
 
     sessionActivityPhase?: Map<string, 'idle' | 'busy' | 'cooldown'>;
+    activeToolParts: Map<string, Map<string, { tool: string; startedAt: number }>>;
 
     userSummaryTitles: Map<string, { title: string; createdAt: number | null }>;
 
@@ -142,6 +143,8 @@ export interface SessionStore {
     completeStreamingMessage: (sessionId: string, messageId: string) => void;
     markMessageStreamSettled: (messageId: string) => void;
     updateMessageInfo: (sessionId: string, messageId: string, messageInfo: Message) => void;
+    addActiveToolPart: (sessionId: string, partId: string, toolName: string) => void;
+    completeToolPart: (sessionId: string, partId: string) => void;
     updateSessionCompaction: (sessionId: string, compactingTimestamp?: number | null) => void;
     addPermission: (permission: PermissionRequest) => void;
     respondToPermission: (sessionId: string, requestId: string, response: PermissionResponse) => Promise<void>;

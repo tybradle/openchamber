@@ -133,7 +133,9 @@ export const useEventStream = () => {
     loadMessages,
     loadSessions,
     updateSession,
-    removeSessionFromStore
+    removeSessionFromStore,
+    addActiveToolPart,
+    completeToolPart
   } = useSessionStore();
 
   const { checkConnection } = useConfigStore();
@@ -242,6 +244,7 @@ export const useEventStream = () => {
   );
 
   const setEventStreamStatus = useUIStore((state) => state.setEventStreamStatus);
+  const setLastEventTimestamp = useUIStore((state) => state.setLastEventTimestamp);
   const lastStatusRef = React.useRef<{ status: EventStreamStatus; hint: string | null } | null>(null);
 
   const publishStatus = React.useCallback(
@@ -598,7 +601,19 @@ export const useEventStream = () => {
   }, [currentSessionId, refreshSessionActivityStatus, resolveSessionDirectoryForStatus]);
 
   const handleEvent = React.useCallback((event: EventData) => {
-    lastEventTimestampRef.current = Date.now();
+    const now = Date.now();
+    lastEventTimestampRef.current = now;
+    
+    // Extract sessionId early for stall detection
+    const props = (event.properties as Record<string, unknown>) || {};
+    const eventSessionId = 
+      (typeof props.sessionID === 'string' && props.sessionID) ||
+      (props.session as any)?.id ||
+      (props.sessionInfo as any)?.id ||
+      (typeof props.id === 'string' && props.id) ||
+      null;
+
+    setLastEventTimestamp(now, eventSessionId as string | null);
 
     if (streamDebugEnabled()) {
       console.debug('[useEventStream] Received event:', event.type, event.properties);
@@ -606,7 +621,6 @@ export const useEventStream = () => {
 
     if (!event.properties) return;
 
-    const props = event.properties as Record<string, unknown>;
     const nonMetadataSessionEvents = new Set(['session.abort', 'session.error']);
 
     if (!nonMetadataSessionEvents.has(event.type)) {
@@ -758,6 +772,15 @@ export const useEventStream = () => {
 
         trackMessage(messageId, 'addStreamingPart_called');
         addStreamingPart(sessionId, messageId, messagePart, roleInfo);
+
+        if (messagePart.type === 'tool') {
+          const toolState = (messagePart as any).state;
+          if (toolState === 'pending' || toolState === 'running') {
+            addActiveToolPart(sessionId, (messagePart as any).id, (messagePart as any).tool);
+          } else if (toolState === 'completed') {
+            completeToolPart(sessionId, (messagePart as any).id);
+          }
+        }
         break;
       }
 
@@ -1049,6 +1072,14 @@ export const useEventStream = () => {
 
 	          completeStreamingMessage(sessionId, messageId);
 
+            // Clear active tools for this session when message completes
+            const sessionTools = useSessionStore.getState().activeToolParts.get(sessionId);
+            if (sessionTools && sessionTools.size > 0) {
+              const next = new Map(useSessionStore.getState().activeToolParts);
+              next.set(sessionId, new Map());
+              useSessionStore.setState({ activeToolParts: next });
+            }
+
 	          // Only notify when entire message is finished (finish === 'stop')
 	          if (finish === 'stop' && isWebRuntime() && nativeNotificationsEnabled) {
 	            const shouldNotify = notificationMode === 'always' || visibilityStateRef.current === 'hidden';
@@ -1146,6 +1177,10 @@ export const useEventStream = () => {
             : null;
         if (sessionId) {
           removeSessionFromStore(sessionId);
+          // Clean up active tool parts for deleted session
+          const next = new Map(useSessionStore.getState().activeToolParts);
+          next.delete(sessionId);
+          useSessionStore.setState({ activeToolParts: next });
         }
         break;
       }
@@ -1675,7 +1710,8 @@ export const useEventStream = () => {
       if (hasBusySessions) {
         void refreshSessionActivityStatus();
       }
-      if (now - lastEventTimestampRef.current > 45000) {
+      const currentNow = Date.now();
+      if (currentNow - lastEventTimestampRef.current > 25000) {
         Promise.resolve().then(async () => {
           try {
             const healthy = await opencodeClient.checkHealth();
@@ -1683,6 +1719,7 @@ export const useEventStream = () => {
               scheduleReconnect('Refreshing stalled stream');
             } else {
               lastEventTimestampRef.current = Date.now();
+              setLastEventTimestamp(lastEventTimestampRef.current);
             }
           } catch (error) {
             console.warn('Health check after stale stream failed:', error);

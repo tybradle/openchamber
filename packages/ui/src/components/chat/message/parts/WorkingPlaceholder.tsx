@@ -29,9 +29,11 @@ export function WorkingPlaceholder({
     const [state, setState] = useState<PlaceholderState>('idle');
     const [displayedText, setDisplayedText] = useState<string | null>(null);
     const [displayedPermission, setDisplayedPermission] = useState<boolean>(false);
+    const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
     // Refs for timing
     const statusShownAtRef = useRef<number>(0);
+    const activityStartRef = useRef<number | null>(null);
     const queuedStatusRef = useRef<{ text: string; permission: boolean } | null>(null);
     const processQueueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const doneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -53,6 +55,29 @@ export function WorkingPlaceholder({
             doneTimerRef.current = null;
         }
     }, []);
+
+    // Timer logic
+    useEffect(() => {
+        if (state === 'showing' && !activityStartRef.current) {
+            activityStartRef.current = Date.now();
+        }
+        if (state === 'idle' || state === 'done' || state === 'aborted') {
+            activityStartRef.current = null;
+            setElapsedSeconds(0);
+        }
+    }, [state]);
+
+    useEffect(() => {
+        if (state !== 'showing') return;
+
+        const interval = setInterval(() => {
+            if (activityStartRef.current) {
+                setElapsedSeconds(Math.floor((Date.now() - activityStartRef.current) / 1000));
+            }
+        }, 1000);
+
+        return () => clearInterval(interval);
+    }, [state]);
 
     // Show a status immediately
     const showStatus = useCallback((text: string, permission: boolean) => {
@@ -223,7 +248,7 @@ export function WorkingPlaceholder({
         label = 'Working';
     }
 
-    const displayText = showEllipsis ? `${label}...` : label;
+    const displayText = showEllipsis ? `${label}...${elapsedSeconds > 2 ? ` (${elapsedSeconds}s)` : ''}` : label;
     const isVisible = state !== 'idle';
 
     return (
