@@ -57,22 +57,25 @@ const getReasoningSummary = (text: string): string => {
 };
 
 type ReasoningTimelineBlockProps = {
-    text: string;
-    variant: ReasoningVariant;
-    onContentChange?: (reason?: ContentChangeReason) => void;
-    blockId: string;
-};
+     text: string;
+     variant: ReasoningVariant;
+     onContentChange?: (reason?: ContentChangeReason) => void;
+     blockId: string;
+     isActive?: boolean;
+ };
 
 export const ReasoningTimelineBlock: React.FC<ReasoningTimelineBlockProps> = ({
-    text,
-    variant,
-    onContentChange,
-    blockId,
-}) => {
+     text,
+     variant,
+     onContentChange,
+     blockId,
+     isActive = false,
+ }) => {
     const [isExpanded, setIsExpanded] = React.useState(false);
 
     const summary = React.useMemo(() => getReasoningSummary(text), [text]);
-    const { label, Icon } = variantConfig[variant];
+    const { label: defaultLabel, Icon } = variantConfig[variant];
+    const displayLabel = isActive && (!text || text.trim().length === 0) ? 'Thinking...' : defaultLabel;
 
     React.useEffect(() => {
         if (text.trim().length === 0) {
@@ -102,7 +105,7 @@ export const ReasoningTimelineBlock: React.FC<ReasoningTimelineBlockProps> = ({
                                 !isExpanded && 'group-hover/tool:opacity-0'
                             )}
                         >
-                            <Icon className="h-3.5 w-3.5" />
+                            <Icon className={cn("h-3.5 w-3.5", isActive && "animate-pulse text-primary")} />
                         </div>
                         <div
                             className={cn(
@@ -114,7 +117,7 @@ export const ReasoningTimelineBlock: React.FC<ReasoningTimelineBlockProps> = ({
                             {isExpanded ? <RiArrowDownSLine className="h-3.5 w-3.5" /> : <RiArrowRightSLine className="h-3.5 w-3.5" />}
                         </div>
                     </div>
-                    <span className="typography-meta font-medium">{label}</span>
+                    <span className="typography-meta font-medium">{displayLabel}</span>
                 </div>
 
                 {summary && (
@@ -161,18 +164,17 @@ const ReasoningPart: React.FC<ReasoningPartProps> = ({
     const textContent = React.useMemo(() => cleanReasoningText(rawText), [rawText]);
 
     const timeInfo = 'time' in part ? (part.time as { start: number; end?: number }) : null;
-    if (!timeInfo?.end) {
-        return null;
-    }
+    const isActive = !timeInfo?.end;
 
     return (
-        <ReasoningTimelineBlock
-            text={textContent}
-            variant="thinking"
-            onContentChange={onContentChange}
-            blockId={part.id || `${messageId}-reasoning`}
-        />
-    );
+         <ReasoningTimelineBlock
+             text={textContent}
+             variant="thinking"
+             onContentChange={onContentChange}
+             blockId={part.id || `${messageId}-reasoning`}
+             isActive={isActive}
+         />
+     );
 };
 
 // eslint-disable-next-line react-refresh/only-export-components

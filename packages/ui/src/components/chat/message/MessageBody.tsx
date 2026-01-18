@@ -710,16 +710,8 @@ const AssistantMessageBody: React.FC<Omit<MessageBodyProps, 'isUser'>> = ({
                 if (shouldHoldTools) return;
                 if (!isToolFinalized(toolPart)) return;
             } else if (activity.kind === 'reasoning') {
-                if (!showReasoningTraces) return;
-                if (shouldHoldReasoning) return;
-                const time = (part as { time?: { end?: number | null | undefined } | null | undefined }).time;
-                if (typeof time?.end !== 'number') return;
-            } else if (activity.kind === 'justification') {
-                if (!showReasoningTraces) return;
-                if (shouldHoldAssistantText) return;
-                const time = (part as { time?: { end?: number | null | undefined } | null | undefined }).time;
-                if (typeof time?.end !== 'number') return;
-            }
+                 if (!showReasoningTraces) return;
+             }
 
             previewable.push(activity);
         });
@@ -951,12 +943,12 @@ const AssistantMessageBody: React.FC<Omit<MessageBodyProps, 'isUser'>> = ({
                         break;
                     }
                     const reasoningTime = (part as { time?: { end?: number | null | undefined } | null | undefined }).time;
-                    const hasEndTime = typeof reasoningTime?.end === 'number';
-                    const shouldShowReasoning = hasEndTime && !shouldHoldReasoning;
+                     const hasEndTime = typeof reasoningTime?.end === 'number';
+                     const shouldShowReasoning = showReasoningTraces || (hasEndTime && !shouldHoldReasoning);
 
-                    if (!shouldShowReasoning) {
-                        break;
-                    }
+                     if (!shouldShowReasoning) {
+                         break;
+                     }
 
                     const reasoningElement = (
                         <FadeInOnReveal key={`reasoning-${index}`}>
